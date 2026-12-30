@@ -18,3 +18,7 @@ export const storyRoutes={
 404:'login',403:'register',690:'clubs',708:'club/tech',709:'club/tech',710:'events',711:'event/e1',713:'event/e1',718:'tickets',712:'attendance',714:'notifications',715:'feedback',716:'profile',717:'registrations',719:'waitlist',720:'events',721:'events',722:'announcements',723:'memberships',724:'calendar',725:'certificates',726:'recommendations',727:'event/e1',728:'preferences',729:'register',730:'verification',731:'recovery',833:'login',834:'saved',835:'dashboard',836:'history',837:'calendar',838:'notifications',839:'registrations',840:'feedback',696:'login',693:'register',694:'login',695:'admin',697:'admin',842:'profile',845:'publish'};
 export const dateLabel = d=>new Date(d+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
 export const past=e=>e.date<shift(0);
+
+const adminRoutes=new Set(['admin-dashboard','stories','admin','attendance','publish','admin-clubs','admin-events']);
+export const canAccessRoute=(role,route)=>!adminRoutes.has(String(route).split('/')[0])||role==='admin';
+export const homeForRole=role=>role==='admin'?'admin-dashboard':'dashboard';

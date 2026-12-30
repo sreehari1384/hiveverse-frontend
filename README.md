@@ -28,3 +28,7 @@ Sign in with those values; admin-only pages appear. Admin user management lists 
 ## GitHub frontend preview
 
 The React source is at the repository root. To build the hosted demo, run `npm ci` then `npm run build:preview`. The dist folder is a static demo using sample credentials with temporary browser state. Hosted preview does not use the standalone login server. Use `npm run dev` for password validation and data persistence. Do not publish private course backlog content without permission.
+
+## Role-separated hosted preview
+
+Students use the student login; the admin sign-in opens a dedicated admin dashboard. User stories and the other administration routes are hidden from students and guarded by role in the interface. The public GitHub Pages demo has sample credentials: student@example.test / DemoPass123! and admin@example.test / AdminDemo123! (click Admin sign-in). These credentials are intentionally public examples, not real security. The GitHub source and story snapshot are public; production authorization and private storage would require a backend. The local Node server validates passwords and protects its admin API. Club and event records are sample data, not imported from the Amrita board.
