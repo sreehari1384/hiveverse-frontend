@@ -7,10 +7,10 @@ export function ErrorPage({code=404,home='login',retry,onHome}){
  // Error artwork is a separate chunk. Its failure must never block recovery.
  useEffect(()=>{import('./ErrorBee.js').catch(()=>{})},[]);
  return <section className="not-found" aria-labelledby="nf-title">
-  <div style={{width:'min(340px,100%)',minHeight:180}}><hive-error-bee><span aria-hidden="true" style={{display:"grid",placeItems:"center",minHeight:180,fontSize:"3rem",fontWeight:750,color:"#6654b8"}}>{code==='offline'?'!':code}</span></hive-error-bee></div>
+  <div className="error-bee-area"><hive-error-bee><span aria-hidden="true" className="error-code-fallback">{code==='offline'?'!':code}</span></hive-error-bee></div>
   <p className="eyebrow">{info.label}</p><h1 id="nf-title">{info.title}</h1><p className="muted">{info.description}</p>
-  {retry?<Button onClick={retry} className="primary-link">Try again</Button>:null}
-  <Button asChild variant={retry?'outline':'default'} className="primary-link"><a href={'#'+home} onClick={onHome}>Return to {home==='login'?'sign in':'dashboard'} →</a></Button>
+  <div className="error-actions">{retry?<Button onClick={retry} className="primary-link">Try again</Button>:null}
+  <Button asChild variant={retry?'outline':'default'} className="primary-link"><a href={'#'+home} onClick={onHome}>Return to {home==='login'?'sign in':'dashboard'} →</a></Button></div>
  </section>
 }
 export class ErrorBoundary extends React.Component{
