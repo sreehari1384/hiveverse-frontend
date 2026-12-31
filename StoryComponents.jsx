@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import hiveVerseLogo from './hiveverse-logo.png?inline';
 import {storyRoutes} from './data.js';
 import { stories, releaseLabels, filterStories, countStories } from './stories.js';
 
@@ -6,11 +7,9 @@ const projectUrl = 'https://github.com/orgs/Amrita-Uni/projects/11/views/8';
 const issueUrl = id => 'https://github.com/Amrita-Uni/Amrita_Agile/issues/' + id;
 
 export function Brand({ subtitle }) {
-  return <div className="brand">
-    <span className="brand-icon" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none">
-      <path d="m16 3 8 4.6v9.2L16 21l-8-4.2V7.6L16 3Zm0 9-8 4.8v9.1l8 4.1 8-4.1v-9.1L16 12Z" stroke="currentColor" strokeWidth="2.5"/>
-      <path d="M16 3v27M8 8l16 9M24 8 8 17" stroke="currentColor" strokeWidth="1.8"/>
-    </svg></span><div>HiveVerse<div className="brand-sub">{subtitle}</div></div>
+  return <div className="brand hiveverse-brand">
+    <img className="hiveverse-logo" src={hiveVerseLogo} width="1983" height="793" alt="HiveVerse — One Hive. A Universe of Opportunities." />
+    {subtitle && <div className="brand-sub">{subtitle}</div>}
   </div>;
 }
 
