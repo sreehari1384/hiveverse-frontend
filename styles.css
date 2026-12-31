@@ -205,3 +205,27 @@ button.stat:hover{transform:translateY(-2px)}
 }
 @media(max-width:355px){.toolbar>label{grid-column:1/-1}.stat-top{font-size:.68rem}.stat strong{font-size:1.4rem}.list-row>span:first-child{flex-basis:100%}.list-row>button{width:100%}.card-top{align-items:flex-start;flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}.will-reveal{opacity:1;transform:none}.hive-scene{transform:none}}
+
+/* shadcn Button variants with existing HiveVerse design tokens (no global reset). */
+.hv-button{font-weight:650;line-height:1.2;white-space:normal;vertical-align:middle;touch-action:manipulation;user-select:none}
+.hv-button:not(.hv-button-plain){display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid transparent;text-align:center;min-height:44px;padding:11px 16px}
+.hv-button-default{background:var(--accent);color:#fff}
+.hv-button-default:not(:disabled):hover{background:var(--purple-dark);color:#fff;text-decoration:none}
+.hv-button-outline{background:#fff;color:var(--ink);border-color:var(--line)!important}
+.hv-button-outline:not(:disabled):hover{background:var(--pale);border-color:#c6bdf0!important;text-decoration:none}
+.hv-button-secondary{background:var(--pale);color:var(--purple-dark)}
+.hv-button-ghost:not(:disabled):hover{background:var(--pale);color:var(--purple-dark)}
+.hv-button-destructive{background:#b52f37;color:white}
+.hv-button-link{background:transparent;color:var(--purple-dark);text-decoration:underline;text-underline-offset:3px}
+.hv-button-sm:not(.hv-button-plain){min-height:44px;padding:8px 12px;font-size:.85rem}
+.hv-button-lg:not(.hv-button-plain){min-height:48px;padding:13px 20px}
+.hv-button-icon{min-width:44px;min-height:44px;padding:8px}
+.hv-button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.hv-button:disabled{opacity:.55;pointer-events:none;cursor:not-allowed}
+.hv-button[data-variant="default"].primary{min-height:44px;font-weight:650}
+.login-form .hv-button[data-variant="default"]{min-height:48px;width:100%}
+.hero .hv-button-default.primary{background:white;color:var(--purple-dark);border-color:white}
+.hero .hv-button-default.primary:hover{background:var(--pale);color:var(--purple-dark)}
+.hive-scene{transform:none}
+.scroll-track i{transform-origin:left center}
+@media(prefers-reduced-motion:reduce){.hv-button{transition:none!important}}

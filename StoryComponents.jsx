@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from 'react';
+import {motion,useReducedMotion} from 'framer-motion';
+import {Button} from './button.jsx';
 import hiveVerseLogo from './hiveverse-logo.webp?inline';
 import {storyRoutes} from './data.js';
 import { stories, releaseLabels, countStories } from './stories.js';
@@ -14,29 +16,30 @@ export function Brand({ subtitle, href="login" }) {
 
 function Dialog({ children, onClose, titleId }) {
   const ref = useRef(null);
+  const reduced=useReducedMotion();
   useEffect(() => {
     const dialog=ref.current;
     if (!dialog.open) dialog.showModal();
     return () => { if(dialog.open) dialog.close(); };
   }, []);
-  return <dialog ref={ref} className="detail-dialog" aria-labelledby={titleId}
+  return <motion.dialog initial={reduced?false:{opacity:0,scale:.97,y:8}} animate={{opacity:1,scale:1,y:0}} transition={{duration:.22,ease:"easeOut"}} ref={ref} className="detail-dialog" aria-labelledby={titleId}
     onCancel={e=>{e.preventDefault();onClose();}}
     onClick={e=>{if(e.target===e.currentTarget) {const r=e.currentTarget.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom) onClose();}}}>
     {children}
-  </dialog>;
+  </motion.dialog>;
 }
 
 function StatusPill({status}) { return <span className={'pill '+(status==='Done'?'green':status==='In Progress'?'gold':'gray')}>{status}</span>; }
 function Priority({priority}) { return <span className={'priority '+priority.toLowerCase()}><i aria-hidden="true"/>{priority}</span>; }
-function StoryTitle({story,onSelect}) {return <button className="story-title" type="button" onClick={()=>onSelect(story)}><span>{story.title}</span><small>#{story.id}</small></button>;}
+function StoryTitle({story,onSelect}) {return <Button variant="plain" className="story-title" type="button" onClick={()=>onSelect(story)}><span>{story.title}</span><small>#{story.id}</small></Button>;}
 export function StoryDetails({story,onClose}) {
   return <Dialog onClose={onClose} titleId="story-detail-title">
-    <header className="detail-head"><div><p className="eyebrow">HIVEVERSE · ISSUE #{story.id}</p><h2 id="story-detail-title">{story.title}</h2></div><button type="button" className="close" onClick={onClose} aria-label="Close">×</button></header>
+    <header className="detail-head"><div><p className="eyebrow">HIVEVERSE · ISSUE #{story.id}</p><h2 id="story-detail-title">{story.title}</h2></div><Button variant="plain" type="button" className="close" onClick={onClose} aria-label="Close">×</Button></header>
     <div className="detail-body">
       <div className="detail-meta">{[['Theme',story.theme],['Priority',story.priority],['Status',story.status],['Release',releaseLabels[story.release]]].map(([key,value])=><div key={key}><small>{key}</small><b>{value}</b></div>)}</div>
       <div><h3>UI design implication</h3><p>{story.summary}</p></div>
       <div className="notice">The design note is a proposed UI interpretation of the existing story title, not the original issue text. The original issue may require Amrita-Uni access.</div>
-      <div className="detail-actions"><a className="external" href={'#'+storyRoutes[story.id]} onClick={onClose}>Open feature →</a><button className="secondary" onClick={onClose}>Close</button><a className="external" href={issueUrl(story.id)} target="_blank" rel="noopener noreferrer">GitHub issue ↗</a></div>
+      <div className="detail-actions"><Button asChild variant="outline" className="external"><a href={'#'+storyRoutes[story.id]} onClick={onClose}>Open feature →</a></Button><Button variant="outline" className="secondary" onClick={onClose}>Close</Button><Button asChild variant="outline" className="external"><a href={issueUrl(story.id)} target="_blank" rel="noopener noreferrer">GitHub issue ↗</a></Button></div>
     </div>
   </Dialog>;
 }

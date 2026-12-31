@@ -1,8 +1,13 @@
 import React,{useEffect,useRef} from 'react';
+import {animate,motion,useReducedMotion,useScroll,useTransform} from 'framer-motion';
+import {Button} from './button.jsx';
 
 // Small WebGL scene: shaded, rotating hexagonal prisms. Canvas never intercepts controls.
 export function HiveScene({className=''}) {
  const ref=useRef(null);
+ const reduced=useReducedMotion();
+ const {scrollYProgress}=useScroll();
+ const parallax=useTransform(scrollYProgress,[0,1],[0,-18]);
  useEffect(()=>{
   const canvas=ref.current;
   if(!canvas)return;
@@ -49,27 +54,31 @@ export function HiveScene({className=''}) {
   const resize=new ResizeObserver(restart);resize.observe(canvas);motion.addEventListener('change',restart);document.addEventListener('visibilitychange',restart);render(performance.now());
   return()=>{disposed=true;cancelAnimationFrame(frame);observer.disconnect();resize.disconnect();motion.removeEventListener('change',restart);document.removeEventListener('visibilitychange',restart);buffers.forEach(b=>gl.deleteBuffer(b));gl.deleteProgram(p);gl.deleteShader(v);gl.deleteShader(f)}
  },[]);
- return <div className={'hive-scene '+className} aria-hidden="true"><div className="scene-fallback"><span/><span/><span/></div><canvas ref={ref}/></div>
+ return <motion.div className={'hive-scene '+className} style={{y:reduced?0:parallax}} aria-hidden="true"><div className="scene-fallback"><span/><span/><span/></div><canvas ref={ref}/></motion.div>
 }
 export function NotFound({home='login'}) {
- return <section className="not-found" aria-labelledby="nf-title"><div className="error-visual" aria-hidden="true"><div className="error-orbit"/><div className="error-number">404</div><div className="error-cube"><span/><span/><span/></div></div><p className="eyebrow">OFF THE HIVE</p><h1 id="nf-title">Page not found.</h1><p className="muted">This page has moved or does not exist. Let’s get you back to HiveVerse.</p><a className="primary-link" href={'#'+home}>Return to {home==='login'?'sign in':'dashboard'} →</a></section>
+ return <section className="not-found" aria-labelledby="nf-title"><div className="error-visual" aria-hidden="true"><div className="error-orbit"/><div className="error-number">404</div><div className="error-cube"><span/><span/><span/></div></div><p className="eyebrow">OFF THE HIVE</p><h1 id="nf-title">Page not found.</h1><p className="muted">This page has moved or does not exist. Let’s get you back to HiveVerse.</p><Button asChild className="primary-link"><a href={'#'+home}>Return to {home==='login'?'sign in':'dashboard'} →</a></Button></section>
 }
+// Staggered Motion reveals: one run per element per route, reversible on cleanup.
 export function useReveal(route,enabled=true) {
+ const reduced=useReducedMotion();
  useEffect(()=>{
-  if(!enabled||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  if(!enabled||reduced||!('IntersectionObserver' in window))return;
   const root=document.querySelector('.campus-content')||document.querySelector('.login-page');
   if(!root)return;
   const elements=[...root.querySelectorAll('.intro,.hero,.stat,.feature-card,.panel,.section-title,.login-content,.art-copy')];
-  if(!('IntersectionObserver' in window))return;
-  const io=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('revealed');io.unobserve(e.target)}}),{threshold:.05});
-  elements.forEach((el,i)=>{el.classList.add('will-reveal');el.style.setProperty('--reveal-delay',Math.min(i%4,3)*55+'ms');io.observe(el)});
-  return()=>{io.disconnect();elements.forEach(el=>{el.classList.remove('will-reveal','revealed');el.style.removeProperty('--reveal-delay')})}
- },[route,enabled]);
- useEffect(()=>{
-  let frame=0;
-  function paint(){const total=document.documentElement.scrollHeight-innerHeight;document.documentElement.style.setProperty('--scroll-progress',total>0?Math.min(1,scrollY/total):0);frame=0}
-  function scroll(){if(!frame)frame=requestAnimationFrame(paint)}
-  window.addEventListener('scroll',scroll,{passive:true});window.addEventListener('resize',scroll);paint();
-  return()=>{cancelAnimationFrame(frame);window.removeEventListener('scroll',scroll);window.removeEventListener('resize',scroll)}
- },[route])
+  const handles=new Map();
+  const io=new IntersectionObserver(entries=>entries.forEach(entry=>{
+   if(!entry.isIntersecting)return;
+   const el=entry.target,i=elements.indexOf(el);
+   handles.set(el,animate(el,{opacity:[0,1],y:[12,0]},{duration:.38,delay:Math.min(i%4,3)*.05,ease:[.22,1,.36,1]}));
+   io.unobserve(el)
+  }),{threshold:.05});
+  elements.forEach(el=>io.observe(el));
+  return()=>{io.disconnect();handles.forEach((control,el)=>{control.stop();el.style.removeProperty('opacity');el.style.removeProperty('transform')})}
+ },[route,enabled,reduced]);
+}
+export function ScrollProgress(){
+ const {scrollYProgress}=useScroll();
+ return <div className="scroll-track" aria-hidden="true"><motion.i style={{scaleX:scrollYProgress,transformOrigin:'left center'}}/></div>
 }
