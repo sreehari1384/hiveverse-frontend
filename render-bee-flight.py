@@ -23,8 +23,8 @@ for phase,angle in enumerate([0,.49,-.49]):
     for ob,original,side in wings:
         pivot=Vector((side*.25,0,.30))
         ob.matrix_world=Matrix.Translation(pivot)@Matrix.Rotation(-side*angle,4,'Y')@Matrix.Translation(-pivot)@original
-    for i in range(16):
-        a=math.radians(40+22.5*i);cam=scene.camera
+    for i in range(1 if os.environ.get('BEE_ODD_ONLY') else 0,32,2 if os.environ.get('BEE_ODD_ONLY') else 1):
+        a=math.radians(40+11.25*i);cam=scene.camera
         cam.location=(7*math.sin(a),-7*math.cos(a)+.17,4.93)
         cam.rotation_euler=(Vector((0,.24,.21))-cam.location).to_track_quat('-Z','Y').to_euler()
         scene.render.filepath=os.path.join(out,f'bee-{phase}-{i:02}.png')

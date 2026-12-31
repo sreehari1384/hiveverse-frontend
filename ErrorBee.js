@@ -4,7 +4,7 @@
 const beeSprite = new URL('./bee-360.webp', import.meta.url).href;
 const beeMesh = new URL('./bee-mesh.bin.gz', import.meta.url).href;
 const flightSprite = new URL('./bee-flight.webp', import.meta.url).href;
-const FW=320,FH=264;
+const FW=320,FH=264,FLIGHT_VIEWS=32,FLIGHT_COLS=8;
 const W=360,H=296,FRAMES=16,COLS=4;
 const wrap=i=>((i%FRAMES)+FRAMES)%FRAMES;
 const norm=v=>{const r=Math.hypot(...v)||1;return v.map(x=>x/r)};
@@ -90,12 +90,12 @@ async function createViewer(canvas,signal){
  function render(now=performance.now()){
    frame=0;if(disposed||gl.isContextLost()||document.hidden||!visible)return;
    const moving=!reduced.matches;
-   // Limit idle rendering to about 40fps; user rotation can update immediately.
-   if(!dirty&&moving&&now-last<24){frame=requestAnimationFrame(render);return}
+   // Limit idle rendering to about 30fps; user rotation can update immediately.
+   if(!dirty&&moving&&now-last<32){frame=requestAnimationFrame(render);return}
    last=now;dirty=false;
    flapAngle=moving?Math.sin(now*.031)*.62:0;
    gl.uniform1f(bobUniform,moving?.035*Math.sin(now*.004):0);
-   const dpr=Math.min(devicePixelRatio||1,1.8),width=Math.max(1,Math.round(canvas.clientWidth*dpr)),height=Math.max(1,Math.round(canvas.clientHeight*dpr));
+   const dpr=Math.min(devicePixelRatio||1,1.4),width=Math.max(1,Math.round(canvas.clientWidth*dpr)),height=Math.max(1,Math.round(canvas.clientHeight*dpr));
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
    gl.viewport(0,0,width,height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
    gl.useProgram(program);gl.uniformMatrix3fv(r,false,rotation);gl.uniform2f(scale,(height/width)/2.40,1/2.40);
@@ -118,6 +118,7 @@ async function createViewer(canvas,signal){
  return{
    rotate(axis,angle){rotation=multiply(axisRotation(axis,angle),rotation);request()},
    reset(){rotation=initialRotation();request()},
+   flightPose(yaw,bank,pitch){rotation=multiply(axisRotation([0,0,1],bank),multiply(axisRotation([1,0,0],pitch),multiply(initialRotation(),axisRotation([0,0,1],yaw))));if(!frame)request()},
    dispose(){disposed=true;cancelAnimationFrame(frame);resize.disconnect();observer.disconnect();document.removeEventListener('visibilitychange',visibility);reduced.removeEventListener('change',request);for(const m of meshes){gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo)}gl.deleteProgram(program);gl.deleteShader(vert);gl.deleteShader(frag);gl.getExtension('WEBGL_lose_context')?.loseContext()}
  };
 }
@@ -125,38 +126,84 @@ class HiveErrorBee extends HTMLElement{
  connectedCallback(){
   if(this.shadowRoot)return;
   const shadow=this.attachShadow({mode:'open'});
-  shadow.innerHTML='<style>:host{display:block;width:min(370px,100%);margin:auto}button{display:block;width:100%;border:0;background:transparent;padding:0;cursor:grab;border-radius:12px;touch-action:none;color:inherit}button:active{cursor:grabbing}button:focus-visible{outline:2px solid #7360c3;outline-offset:3px}canvas{display:block;width:100%;height:auto;aspect-ratio:'+W+'/'+H+';opacity:0}button[data-ready=true] canvas{opacity:1;animation:fly-in 3.8s linear both;will-change:transform}@keyframes fly-in{0%{transform:translate3d(var(--fly-left),var(--fly-rise),0) rotateY(180deg) rotateZ(8deg) scale(.83)}16%{transform:translate3d(calc(var(--fly-left)*.65),calc(var(--fly-rise)*.35),0) rotateY(180deg) rotateZ(-7deg) scale(.92)}34%{transform:translate3d(calc(var(--fly-right)*.18),calc(var(--fly-rise)*1.5),0) rotateY(180deg) rotateZ(8deg) scale(1)}50%{transform:translate3d(var(--fly-right),var(--fly-rise),0) rotateY(180deg) rotateZ(-7deg) scale(.94);animation-timing-function:ease-in-out}64%{transform:translate3d(calc(var(--fly-right)*.92),var(--fly-dip),0) rotateY(0deg) rotateZ(-13deg) scale(.94)}80%{transform:translate3d(calc(var(--fly-right)*.42),calc(var(--fly-rise)*.25),0) rotateY(0deg) rotateZ(5deg) scale(.98);animation-timing-function:cubic-bezier(.22,.65,.32,1)}100%{transform:translate3d(0,0,0) rotateY(0deg) rotateZ(0deg) scale(1)}}@media(prefers-reduced-motion:reduce){button[data-ready=true] canvas{animation:none;will-change:auto}}small{display:block;text-align:center;font:500 12px/1.4 system-ui,sans-serif;color:#756b86;margin-top:0}.fallback{display:grid;min-height:180px;place-items:center;color:#756b86;font:500 13px system-ui}.reset{width:auto;cursor:pointer;font:500 12px system-ui;color:#6654b8;margin:4px auto 0;padding:5px 12px}</style><button type="button" aria-label="Interactive purple honeybee. Drag in any direction or use arrow keys to rotate 360 degrees."><canvas width="'+W+'" height="'+H+'" aria-hidden="true"></canvas></button><small>Drag in any direction to rotate · 360°</small><button type="button" class="reset" aria-label="Reset bee rotation">Reset view</button>';
+  shadow.innerHTML='<style>:host{display:block;width:min(370px,100%);margin:auto}button{display:block;width:100%;border:0;background:transparent;padding:0;cursor:grab;border-radius:12px;touch-action:none;color:inherit}button:active{cursor:grabbing}button:focus-visible{outline:2px solid #7360c3;outline-offset:3px}canvas{display:block;width:100%;height:auto;aspect-ratio:'+W+'/'+H+';opacity:0}button[data-ready=true] canvas{opacity:1;will-change:transform}@media(prefers-reduced-motion:reduce){button[data-ready=true] canvas{will-change:auto}}small{display:block;text-align:center;font:500 12px/1.4 system-ui,sans-serif;color:#756b86;margin-top:0}.fallback{display:grid;min-height:180px;place-items:center;color:#756b86;font:500 13px system-ui}.reset{width:auto;cursor:pointer;font:500 12px system-ui;color:#6654b8;margin:4px auto 0;padding:5px 12px}</style><button type="button" aria-label="Interactive purple honeybee. Drag in any direction or use arrow keys to rotate 360 degrees."><canvas width="'+W+'" height="'+H+'" aria-hidden="true"></canvas></button><small>Drag in any direction to rotate · 360°</small><button type="button" class="reset" aria-label="Reset bee rotation">Reset view</button>';
   const button=shadow.querySelector('button'),reset=shadow.querySelector('.reset'),hint=shadow.querySelector('small');
   let canvas=button.querySelector('canvas'),viewer=null,sprite=null,flights=null,press=null,dragged=false,disposed=false,anchor=0,flapFrame=0,fallbackCleanup=()=>{};
   const controller=new AbortController();
-  // Measure the actual viewport and canvas before revealing it, so the bee
-  // crosses the visible screen, banks at the far edge, and returns to centre.
-  // The sprite is opaque throughout the flight: all motion is positional.
+  // Follow two tangent-connected cubic Beziers. Heading is derived from the
+  // instantaneous path tangent, so the actual mesh gently banks into the turn.
+  // No rotateY billboard flip, linear keyframe segments, or opacity animation.
+  let arrivalFrame=0,arrivalAnimation=null,poseFallback=null;
+  const reduceFlight=matchMedia('(prefers-reduced-motion: reduce)');
+  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+  function cubic(p,t){
+    const u=1-t;
+    return {position:[0,1].map(i=>u*u*u*p[0][i]+3*u*u*t*p[1][i]+3*u*t*t*p[2][i]+t*t*t*p[3][i]),
+     tangent:[0,1].map(i=>3*u*u*(p[1][i]-p[0][i])+6*u*t*(p[2][i]-p[1][i])+3*t*t*(p[3][i]-p[2][i]))};
+  }
+  function settle(){
+    cancelAnimationFrame(arrivalFrame);arrivalFrame=0;arrivalAnimation?.cancel();arrivalAnimation=null;
+    canvas.style.transform='none';button.dataset.arrival='settled';
+    if(viewer)viewer.reset();else{poseFallback?.(0);drawFallback?.()}
+  }
   const showFlight=()=>{
     if(disposed||button.dataset.ready==='true')return;
+    if(reduceFlight.matches){button.dataset.ready='true';settle();return}
     const rect=canvas.getBoundingClientRect(),vw=document.documentElement.clientWidth;
-    canvas.style.setProperty('--fly-left',(-rect.left-rect.width*.36)+'px');
-    canvas.style.setProperty('--fly-right',Math.max(0,vw-rect.right-18)+'px');
-    const rise=Math.min(82,Math.max(28,window.innerHeight*.10));
-    canvas.style.setProperty('--fly-rise',(-rise)+'px');
-    canvas.style.setProperty('--fly-dip',Math.min(45,rise*.63)+'px');
-    button.dataset.ready='true';
+    const left=-rect.left-rect.width*.27,right=Math.max(0,vw-rect.right-20);
+    const rise=Math.min(105,Math.max(30,window.innerHeight*.125),Math.max(30,rect.top*.67));
+    const turn=.53,span=right-left;
+    // First arch rises from the left and ends moving downwards on the right.
+    // The second arc has the same incoming tangent and lands back at centre.
+    const a=[[left,rise*.12],[left+span*.30,-rise*1.50],[right,-rise*1.30],[right,-rise*.22]];
+    const b=[[right,-rise*.22],[right,-rise*.22+rise*1.08*(1-turn)/turn],[right*.37,rise*.56],[0,0]];
+    const duration=3800;
+    // Build densely sampled positions from the continuous curve and let the
+    // compositor animate the path independently of WebGL rendering.
+    const sample=t=>{
+      const progress=t+t**4*(1-t);
+      const path=progress<turn?cubic(a,progress/turn):cubic(b,(progress-turn)/(1-turn));
+      const [x,y]=path.position,[dx,dy]=path.tangent,spd=Math.hypot(dx,dy)||1;
+      const finish=1-smooth((t-.82)/.18);
+      const yaw=(40+75*dx/spd)*Math.PI/180*finish;
+      const bank=-dy/spd*dx/spd*.45*finish;
+      const pitch=-dy/spd*.13*finish;
+      const size=.88+.12*smooth(t/.75);
+      return {yaw,bank,pitch,transform:'translate3d('+x+'px,'+y+'px,0)'+(viewer?'':' rotate('+bank+'rad)')+' scale('+size+')'};
+    };
+    const frames=Array.from({length:121},(_,i)=>({offset:i/120,transform:sample(i/120).transform}));
+    button.dataset.arrival='flying';
+    arrivalAnimation=canvas.animate(frames,{duration,easing:'linear',fill:'both'});
+    const run=arrivalAnimation;
+    function animate(){
+      if(disposed||arrivalAnimation!==run)return;
+      if(reduceFlight.matches){settle();return}
+      const t=Math.max(0,Math.min(1,(run.currentTime||0)/duration));
+      if(t>=1){settle();return}
+      const {yaw,bank,pitch}=sample(t);
+      if(viewer)viewer.flightPose(yaw,bank,pitch);else poseFallback?.(yaw);
+      arrivalFrame=requestAnimationFrame(animate);
+    }
+    run.finished.then(()=>{if(arrivalAnimation===run&&!disposed)settle()}).catch(()=>{});
+    animate();button.dataset.ready='true';
+
   };
   const fallback=()=>{
-   if(disposed)return;viewer?.dispose();viewer=null;delete button.dataset.ready;
+   if(disposed)return;cancelAnimationFrame(arrivalFrame);arrivalFrame=0;arrivalAnimation?.cancel();arrivalAnimation=null;viewer?.dispose();viewer=null;delete button.dataset.ready;
    // A WebGL canvas cannot acquire a 2D context, so swap it for a fresh one.
    const next=document.createElement('canvas');next.width=W;next.height=H;next.setAttribute('aria-hidden','true');canvas.replaceWith(next);canvas=next;
    const ctx=canvas.getContext('2d');sprite=new Image();sprite.decoding='async';
    flights=new Image();flights.decoding='async';
    const reduce=matchMedia('(prefers-reduced-motion: reduce)');let visible=true,last=0,flightReady=false,stillReady=false;
    const draw=(step=0,now=performance.now())=>{
-     anchor=wrap(anchor+step);if(!ctx||disposed)return;
+     anchor=((anchor+step)%FLIGHT_VIEWS+FLIGHT_VIEWS)%FLIGHT_VIEWS;if(!ctx||disposed)return;
      ctx.clearRect(0,0,W,H);
      if(flightReady){
        const phase=reduce.matches?0:[0,1,0,2][Math.floor(now/56)%4];
-       ctx.drawImage(flights,(anchor%COLS)*FW,(phase*4+Math.floor(anchor/COLS))*FH,FW,FH,0,0,W,H);
-     }else if(stillReady)ctx.drawImage(sprite,(anchor%COLS)*W,Math.floor(anchor/COLS)*H,W,H,0,0,W,H);
+       const index=Math.round(anchor)%FLIGHT_VIEWS;ctx.drawImage(flights,(index%FLIGHT_COLS)*FW,(phase*4+Math.floor(index/FLIGHT_COLS))*FH,FW,FH,0,0,W,H);
+     }else if(stillReady){const index=wrap(Math.round(anchor/2));ctx.drawImage(sprite,(index%COLS)*W,Math.floor(index/COLS)*H,W,H,0,0,W,H)}
    };
+   poseFallback=yaw=>{anchor=(((-yaw/(2*Math.PI)*FLIGHT_VIEWS)%FLIGHT_VIEWS)+FLIGHT_VIEWS)%FLIGHT_VIEWS};
    const tick=now=>{flapFrame=0;if(disposed||document.hidden||!visible||reduce.matches||!flightReady)return;if(now-last>=35){last=now;draw(0,now)}flapFrame=requestAnimationFrame(tick)};
    const resume=()=>{cancelAnimationFrame(flapFrame);flapFrame=0;draw();if(!disposed&&!document.hidden&&visible&&!reduce.matches&&flightReady)flapFrame=requestAnimationFrame(tick)};
    const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()});obs.observe(button);
@@ -164,13 +211,13 @@ class HiveErrorBee extends HTMLElement{
    fallbackCleanup=()=>{cancelAnimationFrame(flapFrame);obs.disconnect();document.removeEventListener('visibilitychange',resume);reduce.removeEventListener('change',resume);if(flights)flights.onload=flights.onerror=null};
    sprite.onload=()=>{if(disposed)return;stillReady=true;draw();showFlight();button.dataset.mode='turntable';hint.textContent='Drag left or right to rotate · 360°'};
    sprite.onerror=()=>{if(!disposed&&!flightReady)hint.textContent='Bee preview unavailable. You can still continue below.'};
-   flights.onload=()=>{if(disposed)return;if(flights.naturalWidth!==FW*COLS||flights.naturalHeight!==FH*12){sprite.src=beeSprite;return}flightReady=true;showFlight();button.dataset.mode='turntable';button.dataset.flight='true';hint.textContent='Drag left or right to rotate · 360°';resume()};
+   flights.onload=()=>{if(disposed)return;if(flights.naturalWidth!==FW*FLIGHT_COLS||flights.naturalHeight!==FH*12){sprite.src=beeSprite;return}flightReady=true;showFlight();button.dataset.mode='turntable';button.dataset.flight='true';hint.textContent='Drag left or right to rotate · 360°';resume()};
    flights.onerror=()=>{if(!disposed)sprite.src=beeSprite};flights.src=flightSprite;
    return draw;
   };
   let drawFallback=null;
   createViewer(canvas,controller.signal).then(v=>{if(disposed){v.dispose();return}viewer=v;showFlight();button.dataset.mode='mesh';button.dataset.flight='true';canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();drawFallback=fallback()},{once:true})}).catch(()=>{if(!disposed)drawFallback=fallback()});
-  button.addEventListener('pointerdown',e=>{if(!button.dataset.ready)return;canvas.style.animation='none';press={x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,total:0};dragged=false;button.setPointerCapture(e.pointerId)});
+  button.addEventListener('pointerdown',e=>{if(!button.dataset.ready)return;if(button.dataset.arrival==='flying')settle();press={x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,total:0};dragged=false;button.setPointerCapture(e.pointerId)});
   button.addEventListener('pointermove',e=>{
     if(!press)return;const dx=e.clientX-press.px,dy=e.clientY-press.py;press.total+=Math.hypot(dx,dy);
     if(press.total>4)dragged=true;
@@ -183,13 +230,13 @@ class HiveErrorBee extends HTMLElement{
   });
   const finish=()=>{press=null};
   button.addEventListener('pointerup',finish);button.addEventListener('pointercancel',finish);
-  button.addEventListener('click',()=>{if(dragged){dragged=false;return}if(viewer)viewer.rotate([0,1,0],Math.PI/4);else drawFallback?.(2)});
+  button.addEventListener('click',()=>{if(dragged){dragged=false;return}if(button.dataset.arrival==='flying')settle();if(viewer)viewer.rotate([0,1,0],Math.PI/4);else drawFallback?.(2)});
   button.addEventListener('keydown',e=>{
     const keys={ArrowLeft:[[0,1,0],-1],ArrowRight:[[0,1,0],1],ArrowUp:[[1,0,0],-1],ArrowDown:[[1,0,0],1]};
-    if(!keys[e.key])return;e.preventDefault();const [axis,sign]=keys[e.key];if(viewer)viewer.rotate(axis,sign*Math.PI/12);else if(axis[1])drawFallback?.(sign);
+    if(!keys[e.key])return;e.preventDefault();if(button.dataset.arrival==='flying')settle();const [axis,sign]=keys[e.key];if(viewer)viewer.rotate(axis,sign*Math.PI/12);else if(axis[1])drawFallback?.(sign);
   });
-  reset.addEventListener('click',()=>{if(viewer)viewer.reset();else{anchor=0;drawFallback?.()}});
-  this.dispose=()=>{disposed=true;controller.abort();viewer?.dispose();fallbackCleanup();if(sprite)sprite.onload=sprite.onerror=null};
+  reset.addEventListener('click',()=>{if(button.dataset.arrival==='flying')settle();if(viewer)viewer.reset();else{anchor=0;drawFallback?.()}});
+  this.dispose=()=>{disposed=true;cancelAnimationFrame(arrivalFrame);arrivalAnimation?.cancel();controller.abort();viewer?.dispose();fallbackCleanup();if(sprite)sprite.onload=sprite.onerror=null};
  }
  disconnectedCallback(){this.dispose?.()}
 }

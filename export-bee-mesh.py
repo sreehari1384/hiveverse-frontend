@@ -11,12 +11,13 @@ for ob in bpy.context.scene.objects:
     ev=ob.evaluated_get(deps);mesh=ev.to_mesh();mesh.calc_loop_triangles()
     mat3=ob.matrix_world.to_3x3();normalmat=mat3.inverted().transposed()
     cs=mesh.corner_normals
+    wing_side='right' if sum((ob.matrix_world@Vector(v)).x for v in ob.bound_box)>0 else 'left'
     for tri in mesh.loop_triangles:
         poly=mesh.polygons[tri.polygon_index]
         mat=mesh.materials[poly.material_index] if len(mesh.materials) else None
         if not mat:continue
         rgba=list(mat.diffuse_color)
-        key=(mat.name,ob.name if rgba[3]<.99 else '')
+        key=(mat.name,wing_side if 'wing' in mat.name.lower() else ob.name if rgba[3]<.99 else '')
         if key not in groups:groups[key]={'mat':mat,'vertices':[],'keys':{},'indices':[]}
         group=groups[key]
         for loop in tri.loops:
