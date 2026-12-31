@@ -192,3 +192,30 @@ button.stat{text-align:left}
  .feature-card .hv-button-outline,.hv-button:not(.hv-button-plain){min-height:44px}
  .bookmark{min-width:44px;min-height:44px}
 }
+
+/* Flat finish: keep interface feedback, remove decorative elevation and hover tinting. */
+:root{--shadow:none}
+.campus-app,.login-page,.topbar,.sidebar,.hero,.stat,.feature-card,.panel,.detail-dialog,.toast,.art-card,.profile,.notice,.event-banner,.club-icon,.ticket-code,.hv-button,.login-content input,.toolbar input,.toolbar select,.filterbar input,.filterbar select,.panel-form input,.panel-form select,.panel-form textarea{box-shadow:none!important}
+.stat,.feature-card,.panel{border-color:var(--line)}
+.stat:hover,.feature-card:hover,.panel:hover{border-color:var(--line);box-shadow:none}
+button.stat:hover{transform:none}
+.stat:focus-visible,.feature-card:focus-within{box-shadow:none}
+.hero{background:#fff;border-color:var(--line)}
+.hero .hive-scene{opacity:.32}
+.hero .scene-fallback span{background:#ded9e8;opacity:.60}
+.login-art .login-scene{opacity:.10}
+.scroll-track{height:1px;background:var(--line)}
+.scroll-track i{background:#a098b6}
+.story-table tbody tr:hover{background:transparent}
+.story-title:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.bookmark:hover{background:transparent}
+.hv-button-outline:not(:disabled):hover,.hv-button-secondary:not(:disabled):hover{background:#fff;border-color:#c9c7d0!important}
+.hv-button-ghost:not(:disabled):hover{background:transparent;color:var(--purple-dark)}
+.campus-nav,.campus-nav:hover:not(.selected),.campus-nav.selected{background:transparent;box-shadow:none;border-left:2px solid transparent;border-radius:0}
+.campus-nav.selected{border-left-color:#bfafd9;color:white;font-weight:650}
+.campus-nav:hover:not(.selected){color:white}
+.signout:hover,.menu-toggle:hover{background:transparent;color:#fff}
+.login-art .logo-link:hover,.sidebar .logo-link:hover{transform:none}
+.detail-dialog{border:1px solid #cecad5}
+.toast{border-width:1px}
+@media(max-width:620px){.hero .hive-scene{opacity:.13}}
