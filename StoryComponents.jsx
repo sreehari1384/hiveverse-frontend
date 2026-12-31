@@ -1,14 +1,13 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import hiveVerseLogo from './hiveverse-logo.png?inline';
+import React, { useEffect, useRef } from 'react';
+import hiveVerseLogo from './hiveverse-logo.webp?inline';
 import {storyRoutes} from './data.js';
-import { stories, releaseLabels, filterStories, countStories } from './stories.js';
+import { stories, releaseLabels, countStories } from './stories.js';
 
-const projectUrl = 'https://github.com/orgs/Amrita-Uni/projects/11/views/8';
 const issueUrl = id => 'https://github.com/Amrita-Uni/Amrita_Agile/issues/' + id;
 
-export function Brand({ subtitle }) {
+export function Brand({ subtitle, href="login" }) {
   return <div className="brand hiveverse-brand">
-    <img className="hiveverse-logo" src={hiveVerseLogo} width="1983" height="793" alt="HiveVerse — One Hive. A Universe of Opportunities." />
+    <a className="logo-link" href={'#'+href} aria-label="HiveVerse home"><img className="hiveverse-logo" src={hiveVerseLogo} width="1300" height="520" alt="HiveVerse — One Hive. A Universe of Opportunities." /></a>
     {subtitle && <div className="brand-sub">{subtitle}</div>}
   </div>;
 }
@@ -36,8 +35,8 @@ export function StoryDetails({story,onClose}) {
     <div className="detail-body">
       <div className="detail-meta">{[['Theme',story.theme],['Priority',story.priority],['Status',story.status],['Release',releaseLabels[story.release]]].map(([key,value])=><div key={key}><small>{key}</small><b>{value}</b></div>)}</div>
       <div><h3>UI design implication</h3><p>{story.summary}</p></div>
-      <div className="notice">The design note is a proposed UI interpretation of the existing story title, not the original issue text. Open the issue for its full requirements.</div>
-      <div className="detail-actions"><a className="external" href={'#'+storyRoutes[story.id]} onClick={onClose}>Open feature →</a><button className="secondary" onClick={onClose}>Close</button><a className="external" href={issueUrl(story.id)} target="_blank" rel="noopener noreferrer">Open issue ↗</a></div>
+      <div className="notice">The design note is a proposed UI interpretation of the existing story title, not the original issue text. The original issue may require Amrita-Uni access.</div>
+      <div className="detail-actions"><a className="external" href={'#'+storyRoutes[story.id]} onClick={onClose}>Open feature →</a><button className="secondary" onClick={onClose}>Close</button><a className="external" href={issueUrl(story.id)} target="_blank" rel="noopener noreferrer">GitHub issue ↗</a></div>
     </div>
   </Dialog>;
 }

@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "node server.mjs --dev",
-    "build": "vite build --base ./",
+    "build": "vite build --base ./ && node build-404.mjs",
     "start": "node server.mjs",
     "test": "node --test",
-    "build:preview": "vite build --base ./ --mode preview"
+    "build:preview": "vite build --base ./ --mode preview && node build-404.mjs"
   },
   "dependencies": {
     "react": "19.3.1",
