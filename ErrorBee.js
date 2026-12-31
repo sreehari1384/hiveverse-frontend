@@ -3,6 +3,8 @@
 // WebGL, the existing lightweight Blender turntable remains available.
 const beeSprite = new URL('./bee-360.webp', import.meta.url).href;
 const beeMesh = new URL('./bee-mesh.bin.gz', import.meta.url).href;
+const flightSprite = new URL('./bee-flight.webp', import.meta.url).href;
+const FW=320,FH=264;
 const W=360,H=296,FRAMES=16,COLS=4;
 const wrap=i=>((i%FRAMES)+FRAMES)%FRAMES;
 const norm=v=>{const r=Math.hypot(...v)||1;return v.map(x=>x/r)};
@@ -41,8 +43,15 @@ async function createViewer(canvas,signal){
  if(signal.aborted||gl.isContextLost())throw Error('Viewer closed');
  const size=new DataView(data).getUint32(0,true),parts=JSON.parse(new TextDecoder().decode(new Uint8Array(data,4,size))),offset=4+size;
  const vert=shader(gl,gl.VERTEX_SHADER,`
- attribute vec3 aP;attribute vec3 aN;uniform mat3 uRotation;uniform vec2 uScale;varying vec3 vNormal;varying vec3 vPosition;
- void main(){vec3 p=uRotation*(aP*.0001-vec3(0.,.23,.06));vNormal=normalize(uRotation*aN);vPosition=p;gl_Position=vec4(p.x*uScale.x,p.y*uScale.y,-p.z*.18,1.);}
+ attribute vec3 aP;attribute vec3 aN;uniform mat3 uRotation;uniform vec2 uScale;uniform vec2 uWing;uniform float uBob;varying vec3 vNormal;varying vec3 vPosition;
+ void main(){
+  float c=cos(uWing.y),s=sin(uWing.y);
+  mat3 flap=mat3(c,0.,-s,0.,1.,0.,s,0.,c);
+  vec3 pivot=vec3(uWing.x,0.,.30);
+  vec3 local=flap*(aP*.0001-pivot)+pivot;
+  vec3 p=uRotation*(local-vec3(0.,.23,.06));p.y+=uBob;
+  vNormal=normalize(uRotation*flap*aN);vPosition=p;gl_Position=vec4(p.x*uScale.x,p.y*uScale.y,-p.z*.18,1.);
+ }
  `);
  const frag=shader(gl,gl.FRAGMENT_SHADER,`
  precision mediump float;varying vec3 vNormal;varying vec3 vPosition;uniform vec4 uColor;uniform float uRough;uniform float uMetal;
@@ -60,64 +69,94 @@ async function createViewer(canvas,signal){
  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
  gl.useProgram(program);
  const p=gl.getAttribLocation(program,'aP'),n=gl.getAttribLocation(program,'aN');
- const r=gl.getUniformLocation(program,'uRotation'),scale=gl.getUniformLocation(program,'uScale'),color=gl.getUniformLocation(program,'uColor'),rough=gl.getUniformLocation(program,'uRough'),metal=gl.getUniformLocation(program,'uMetal');
+ const r=gl.getUniformLocation(program,'uRotation'),scale=gl.getUniformLocation(program,'uScale'),color=gl.getUniformLocation(program,'uColor'),rough=gl.getUniformLocation(program,'uRough'),metal=gl.getUniformLocation(program,'uMetal'),wingUniform=gl.getUniformLocation(program,'uWing'),bobUniform=gl.getUniformLocation(program,'uBob');
  const meshes=parts.map(part=>{
    const vbo=gl.createBuffer(),ibo=gl.createBuffer();
    gl.bindBuffer(gl.ARRAY_BUFFER,vbo);gl.bufferData(gl.ARRAY_BUFFER,new Uint8Array(data,offset+part.vertexOffset,part.vertexCount*10),gl.STATIC_DRAW);
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint8Array(data,offset+part.indexOffset,part.indexCount*2),gl.STATIC_DRAW);
    // The fine wing veins are opaque enough to write depth; membranes remain translucent.
-   return {...part,vbo,ibo,translucent:part.rgba[3]<.6};
+   return {...part,vbo,ibo,translucent:part.rgba[3]<.6,wing:/wing membrane|wing veins/i.test(part.name),side:part.center[0]>=0?1:-1};
  });
- let rotation=initialRotation(),disposed=false,frame=0;
+ let rotation=initialRotation(),disposed=false,frame=0,visible=true,dirty=true,last=0,flapAngle=0;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const opaque=meshes.filter(m=>!m.translucent),transparent=meshes.filter(m=>m.translucent);
  const drawPart=m=>{
    gl.bindBuffer(gl.ARRAY_BUFFER,m.vbo);gl.enableVertexAttribArray(p);gl.vertexAttribPointer(p,3,gl.SHORT,false,10,0);
    gl.enableVertexAttribArray(n);gl.vertexAttribPointer(n,3,gl.BYTE,true,10,6);
    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,m.ibo);gl.uniform4fv(color,m.translucent?m.rgba:[...m.rgba.slice(0,3),1]);gl.uniform1f(rough,m.rough);gl.uniform1f(metal,m.metal);
+   gl.uniform2f(wingUniform,m.wing?m.side*.25:0,m.wing?-m.side*flapAngle:0);
    gl.drawElements(gl.TRIANGLES,m.indexCount,gl.UNSIGNED_SHORT,0);
  };
- function render(){
-   frame=0;if(disposed||gl.isContextLost()||document.hidden)return;
+ function render(now=performance.now()){
+   frame=0;if(disposed||gl.isContextLost()||document.hidden||!visible)return;
+   const moving=!reduced.matches;
+   // Limit idle rendering to about 40fps; user rotation can update immediately.
+   if(!dirty&&moving&&now-last<24){frame=requestAnimationFrame(render);return}
+   last=now;dirty=false;
+   flapAngle=moving?Math.sin(now*.031)*.62:0;
+   gl.uniform1f(bobUniform,moving?.035*Math.sin(now*.004):0);
    const dpr=Math.min(devicePixelRatio||1,1.8),width=Math.max(1,Math.round(canvas.clientWidth*dpr)),height=Math.max(1,Math.round(canvas.clientHeight*dpr));
    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
    gl.viewport(0,0,width,height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-   gl.useProgram(program);gl.uniformMatrix3fv(r,false,rotation);gl.uniform2f(scale,(height/width)/2.2,1/2.2);
+   gl.useProgram(program);gl.uniformMatrix3fv(r,false,rotation);gl.uniform2f(scale,(height/width)/2.40,1/2.40);
    gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);opaque.forEach(drawPart);
    gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
-   const z=m=>rotation[2]*m.center[0]+rotation[5]*m.center[1]+rotation[8]*m.center[2];
+   const z=m=>{
+    let [x,y,z]=m.center;
+    if(m.wing){const a=-m.side*flapAngle,c=Math.cos(a),s=Math.sin(a),px=m.side*.25,dx=x-px,dz=z-.30;x=px+dx*c+dz*s;z=.30-dx*s+dz*c}
+    return rotation[2]*x+rotation[5]*y+rotation[8]*z;
+   };
    transparent.sort((a,b)=>z(a)-z(b)).forEach(drawPart);gl.depthMask(true);
+   if(moving&&!disposed&&visible&&!document.hidden)frame=requestAnimationFrame(render);
  }
- const request=()=>{if(!frame&&!disposed)frame=requestAnimationFrame(render)};
- const resize=new ResizeObserver(request);resize.observe(canvas);document.addEventListener('visibilitychange',request);
+ const request=()=>{dirty=true;if(!frame&&!disposed&&visible&&!document.hidden)frame=requestAnimationFrame(render)};
+ const visibility=()=>{if(document.hidden){cancelAnimationFrame(frame);frame=0}else request()};
+ const resize=new ResizeObserver(request);resize.observe(canvas);
+ const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;if(!visible){cancelAnimationFrame(frame);frame=0}else request()});observer.observe(canvas.parentElement);
+ document.addEventListener('visibilitychange',visibility);reduced.addEventListener('change',request);
  render();
  return{
    rotate(axis,angle){rotation=multiply(axisRotation(axis,angle),rotation);request()},
    reset(){rotation=initialRotation();request()},
-   dispose(){disposed=true;cancelAnimationFrame(frame);resize.disconnect();document.removeEventListener('visibilitychange',request);for(const m of meshes){gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo)}gl.deleteProgram(program);gl.deleteShader(vert);gl.deleteShader(frag);gl.getExtension('WEBGL_lose_context')?.loseContext()}
+   dispose(){disposed=true;cancelAnimationFrame(frame);resize.disconnect();observer.disconnect();document.removeEventListener('visibilitychange',visibility);reduced.removeEventListener('change',request);for(const m of meshes){gl.deleteBuffer(m.vbo);gl.deleteBuffer(m.ibo)}gl.deleteProgram(program);gl.deleteShader(vert);gl.deleteShader(frag);gl.getExtension('WEBGL_lose_context')?.loseContext()}
  };
 }
 class HiveErrorBee extends HTMLElement{
  connectedCallback(){
   if(this.shadowRoot)return;
   const shadow=this.attachShadow({mode:'open'});
-  shadow.innerHTML='<style>:host{display:block;width:min(370px,100%);margin:auto}button{display:block;width:100%;border:0;background:transparent;padding:0;cursor:grab;border-radius:12px;touch-action:none;color:inherit}button:active{cursor:grabbing}button:focus-visible{outline:2px solid #7360c3;outline-offset:3px}canvas{display:block;width:100%;height:auto;aspect-ratio:'+W+'/'+H+'}small{display:block;text-align:center;font:500 12px/1.4 system-ui,sans-serif;color:#756b86;margin-top:0}.fallback{display:grid;min-height:180px;place-items:center;color:#756b86;font:500 13px system-ui}.reset{width:auto;cursor:pointer;font:500 12px system-ui;color:#6654b8;margin:4px auto 0;padding:5px 12px}</style><button type="button" aria-label="Interactive purple honeybee. Drag in any direction or use arrow keys to rotate 360 degrees."><canvas width="'+W+'" height="'+H+'" aria-hidden="true"></canvas></button><small>Drag in any direction to rotate · 360°</small><button type="button" class="reset" aria-label="Reset bee rotation">Reset view</button>';
+  shadow.innerHTML='<style>:host{display:block;width:min(370px,100%);margin:auto}button{display:block;width:100%;border:0;background:transparent;padding:0;cursor:grab;border-radius:12px;touch-action:none;color:inherit}button:active{cursor:grabbing}button:focus-visible{outline:2px solid #7360c3;outline-offset:3px}canvas{display:block;width:100%;height:auto;aspect-ratio:'+W+'/'+H+';opacity:0}button[data-ready=true] canvas{opacity:1;animation:fly-in 1.5s cubic-bezier(.24,.75,.25,1) both;will-change:transform}@keyframes fly-in{0%{transform:translate3d(-75vw,-36px,0) rotate(-9deg) scale(.72);opacity:0}20%{opacity:1}67%{transform:translate3d(14px,-9px,0) rotate(4deg) scale(1.02)}100%{transform:translate3d(0,0,0) rotate(0) scale(1);opacity:1}}@media(prefers-reduced-motion:reduce){button[data-ready=true] canvas{animation:none;will-change:auto}}small{display:block;text-align:center;font:500 12px/1.4 system-ui,sans-serif;color:#756b86;margin-top:0}.fallback{display:grid;min-height:180px;place-items:center;color:#756b86;font:500 13px system-ui}.reset{width:auto;cursor:pointer;font:500 12px system-ui;color:#6654b8;margin:4px auto 0;padding:5px 12px}</style><button type="button" aria-label="Interactive purple honeybee. Drag in any direction or use arrow keys to rotate 360 degrees."><canvas width="'+W+'" height="'+H+'" aria-hidden="true"></canvas></button><small>Drag in any direction to rotate · 360°</small><button type="button" class="reset" aria-label="Reset bee rotation">Reset view</button>';
   const button=shadow.querySelector('button'),reset=shadow.querySelector('.reset'),hint=shadow.querySelector('small');
-  let canvas=button.querySelector('canvas'),viewer=null,sprite=null,press=null,dragged=false,disposed=false,anchor=0;
+  let canvas=button.querySelector('canvas'),viewer=null,sprite=null,flights=null,press=null,dragged=false,disposed=false,anchor=0,flapFrame=0,fallbackCleanup=()=>{};
   const controller=new AbortController();
   const fallback=()=>{
    if(disposed)return;viewer?.dispose();viewer=null;
    // A WebGL canvas cannot acquire a 2D context, so swap it for a fresh one.
    const next=document.createElement('canvas');next.width=W;next.height=H;next.setAttribute('aria-hidden','true');canvas.replaceWith(next);canvas=next;
    const ctx=canvas.getContext('2d');sprite=new Image();sprite.decoding='async';
-   const turn=(step=0)=>{anchor=wrap(anchor+step);if(sprite.complete&&sprite.naturalWidth===W*COLS&&ctx)ctx.drawImage(sprite,(anchor%COLS)*W,Math.floor(anchor/COLS)*H,W,H,0,0,W,H)};
-   const draw=(step=0)=>{ctx?.clearRect(0,0,W,H);turn(step)};
-   sprite.onload=()=>{if(disposed)return;draw();button.dataset.ready='true';button.dataset.mode='turntable';hint.textContent='Drag left or right to rotate · 360°'};
-   sprite.onerror=()=>{if(!disposed)hint.textContent='Bee preview unavailable. You can still continue below.'};
-   sprite.src=beeSprite;
+   flights=new Image();flights.decoding='async';
+   const reduce=matchMedia('(prefers-reduced-motion: reduce)');let visible=true,last=0,flightReady=false,stillReady=false;
+   const draw=(step=0,now=performance.now())=>{
+     anchor=wrap(anchor+step);if(!ctx||disposed)return;
+     ctx.clearRect(0,0,W,H);
+     if(flightReady){
+       const phase=reduce.matches?0:[0,1,0,2][Math.floor(now/56)%4];
+       ctx.drawImage(flights,(anchor%COLS)*FW,(phase*4+Math.floor(anchor/COLS))*FH,FW,FH,0,0,W,H);
+     }else if(stillReady)ctx.drawImage(sprite,(anchor%COLS)*W,Math.floor(anchor/COLS)*H,W,H,0,0,W,H);
+   };
+   const tick=now=>{flapFrame=0;if(disposed||document.hidden||!visible||reduce.matches||!flightReady)return;if(now-last>=35){last=now;draw(0,now)}flapFrame=requestAnimationFrame(tick)};
+   const resume=()=>{cancelAnimationFrame(flapFrame);flapFrame=0;draw();if(!disposed&&!document.hidden&&visible&&!reduce.matches&&flightReady)flapFrame=requestAnimationFrame(tick)};
+   const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()});obs.observe(button);
+   document.addEventListener('visibilitychange',resume);reduce.addEventListener('change',resume);
+   fallbackCleanup=()=>{cancelAnimationFrame(flapFrame);obs.disconnect();document.removeEventListener('visibilitychange',resume);reduce.removeEventListener('change',resume);if(flights)flights.onload=flights.onerror=null};
+   sprite.onload=()=>{if(disposed)return;stillReady=true;draw();button.dataset.ready='true';button.dataset.mode='turntable';hint.textContent='Drag left or right to rotate · 360°'};
+   sprite.onerror=()=>{if(!disposed&&!flightReady)hint.textContent='Bee preview unavailable. You can still continue below.'};
+   flights.onload=()=>{if(disposed)return;if(flights.naturalWidth!==FW*COLS||flights.naturalHeight!==FH*12){sprite.src=beeSprite;return}flightReady=true;button.dataset.ready='true';button.dataset.mode='turntable';button.dataset.flight='true';hint.textContent='Drag left or right to rotate · 360°';resume()};
+   flights.onerror=()=>{if(!disposed)sprite.src=beeSprite};flights.src=flightSprite;
    return draw;
   };
   let drawFallback=null;
-  createViewer(canvas,controller.signal).then(v=>{if(disposed){v.dispose();return}viewer=v;button.dataset.ready='true';button.dataset.mode='mesh';canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();drawFallback=fallback()},{once:true})}).catch(()=>{if(!disposed)drawFallback=fallback()});
+  createViewer(canvas,controller.signal).then(v=>{if(disposed){v.dispose();return}viewer=v;button.dataset.ready='true';button.dataset.mode='mesh';button.dataset.flight='true';canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();drawFallback=fallback()},{once:true})}).catch(()=>{if(!disposed)drawFallback=fallback()});
   button.addEventListener('pointerdown',e=>{if(!button.dataset.ready)return;press={x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,total:0};dragged=false;button.setPointerCapture(e.pointerId)});
   button.addEventListener('pointermove',e=>{
     if(!press)return;const dx=e.clientX-press.px,dy=e.clientY-press.py;press.total+=Math.hypot(dx,dy);
@@ -137,7 +176,7 @@ class HiveErrorBee extends HTMLElement{
     if(!keys[e.key])return;e.preventDefault();const [axis,sign]=keys[e.key];if(viewer)viewer.rotate(axis,sign*Math.PI/12);else if(axis[1])drawFallback?.(sign);
   });
   reset.addEventListener('click',()=>{if(viewer)viewer.reset();else{anchor=0;drawFallback?.()}});
-  this.dispose=()=>{disposed=true;controller.abort();viewer?.dispose();if(sprite)sprite.onload=sprite.onerror=null};
+  this.dispose=()=>{disposed=true;controller.abort();viewer?.dispose();fallbackCleanup();if(sprite)sprite.onload=sprite.onerror=null};
  }
  disconnectedCallback(){this.dispose?.()}
 }
