@@ -130,17 +130,12 @@ class HiveErrorBee extends HTMLElement{
   const button=shadow.querySelector('button'),reset=shadow.querySelector('.reset'),hint=shadow.querySelector('small');
   let canvas=button.querySelector('canvas'),viewer=null,sprite=null,flights=null,press=null,dragged=false,disposed=false,anchor=0,flapFrame=0,fallbackCleanup=()=>{};
   const controller=new AbortController();
-  // Follow two tangent-connected cubic Beziers. Heading is derived from the
-  // instantaneous path tangent, so the actual mesh gently banks into the turn.
+  // Follow a full viewport orbit, then spiral in to the resting position.
+  // Face along the instantaneous flight tangent for natural 3D banking.
   // No rotateY billboard flip, linear keyframe segments, or opacity animation.
   let arrivalFrame=0,arrivalAnimation=null,poseFallback=null;
   const reduceFlight=matchMedia('(prefers-reduced-motion: reduce)');
   const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
-  function cubic(p,t){
-    const u=1-t;
-    return {position:[0,1].map(i=>u*u*u*p[0][i]+3*u*u*t*p[1][i]+3*u*t*t*p[2][i]+t*t*t*p[3][i]),
-     tangent:[0,1].map(i=>3*u*u*(p[1][i]-p[0][i])+6*u*t*(p[2][i]-p[1][i])+3*t*t*(p[3][i]-p[2][i]))};
-  }
   function settle(){
     cancelAnimationFrame(arrivalFrame);arrivalFrame=0;arrivalAnimation?.cancel();arrivalAnimation=null;
     canvas.style.transform='none';button.dataset.arrival='settled';
@@ -149,29 +144,46 @@ class HiveErrorBee extends HTMLElement{
   const showFlight=()=>{
     if(disposed||button.dataset.ready==='true')return;
     if(reduceFlight.matches){button.dataset.ready='true';settle();return}
-    const rect=canvas.getBoundingClientRect(),vw=document.documentElement.clientWidth;
-    const left=-rect.left-rect.width*.27,right=Math.max(0,vw-rect.right-20);
-    const rise=Math.min(105,Math.max(30,window.innerHeight*.125),Math.max(30,rect.top*.67));
-    const turn=.53,span=right-left;
-    // First arch rises from the left and ends moving downwards on the right.
-    // The second arc has the same incoming tangent and lands back at centre.
-    const a=[[left,rise*.12],[left+span*.30,-rise*1.50],[right,-rise*1.30],[right,-rise*.22]];
-    const b=[[right,-rise*.22],[right,-rise*.22+rise*1.08*(1-turn)/turn],[right*.37,rise*.56],[0,0]];
-    const duration=3800;
-    // Build densely sampled positions from the continuous curve and let the
-    // compositor animate the path independently of WebGL rendering.
+    const rect=canvas.getBoundingClientRect(),vw=document.documentElement.clientWidth,vh=window.innerHeight;
+    const duration=5800,landing=[rect.left+rect.width/2,rect.top+rect.height/2];
+    const flightSize=rect.width>vw*.58?.70:.84;
+    // Fit the entire flying model within the viewport, including its bank.
+    const rx=Math.max(12,(vw-rect.width*flightSize)/2-24);
+    const ry=Math.max(12,(vh-rect.height*flightSize)/2-24);
+    // A complete clockwise lap: west -> north -> east -> south -> west.
+    // The final quarter-turn spirals toward the original centre.
+    const position=q=>{
+      const theta=Math.PI+q*Math.PI*2.5,shrink=1-smooth((q-.80)/.20);
+      const x=vw/2+rx*Math.cos(theta),y=vh/2+ry*Math.sin(theta);
+      return {position:[(x-landing[0])*shrink,(y-landing[1])*shrink],size:1-(1-flightSize)*shrink};
+    };
+    // Reparameterize by traveled distance for a consistent flying speed even
+    // on tall phone screens. The final ease gently brings velocity to zero.
+    const table=[0],segments=320;
+    let prev=position(0).position;
+    for(let i=1;i<=segments;i++){
+      const curr=position(i/segments).position;
+      table.push(table[i-1]+Math.hypot(curr[0]-prev[0],curr[1]-prev[1]));prev=curr;
+    }
+    const parameter=t=>{
+      const target=(t+t**4*(1-t))*table[segments];
+      let lo=0,hi=segments;
+      while(hi-lo>1){const mid=(lo+hi)>>1;if(table[mid]<target)lo=mid;else hi=mid}
+      return (lo+(target-table[lo])/Math.max(.00001,table[hi]-table[lo]))/segments;
+    };
+    // The browser compositor plays the sampled smooth trajectory independently
+    // of mesh rendering and the existing wing-flapping loop.
     const sample=t=>{
-      const progress=t+t**4*(1-t);
-      const path=progress<turn?cubic(a,progress/turn):cubic(b,(progress-turn)/(1-turn));
-      const [x,y]=path.position,[dx,dy]=path.tangent,spd=Math.hypot(dx,dy)||1;
-      const finish=1-smooth((t-.82)/.18);
+      const q=parameter(t),{position:[x,y],size}=position(q);
+      const before=position(Math.max(0,q-.0015)).position,after=position(Math.min(1,q+.0015)).position;
+      const dx=after[0]-before[0],dy=after[1]-before[1],spd=Math.hypot(dx,dy)||1;
+      const finish=1-smooth((t-.85)/.15);
       const yaw=(40+75*dx/spd)*Math.PI/180*finish;
       const bank=-dy/spd*dx/spd*.45*finish;
-      const pitch=-dy/spd*.13*finish;
-      const size=.88+.12*smooth(t/.75);
+      const pitch=-dy/spd*.24*finish;
       return {yaw,bank,pitch,transform:'translate3d('+x+'px,'+y+'px,0)'+(viewer?'':' rotate('+bank+'rad)')+' scale('+size+')'};
     };
-    const frames=Array.from({length:121},(_,i)=>({offset:i/120,transform:sample(i/120).transform}));
+    const frames=Array.from({length:181},(_,i)=>({offset:i/180,transform:sample(i/180).transform}));
     button.dataset.arrival='flying';
     arrivalAnimation=canvas.animate(frames,{duration,easing:'linear',fill:'both'});
     const run=arrivalAnimation;
