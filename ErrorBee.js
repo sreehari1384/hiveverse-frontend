@@ -125,12 +125,25 @@ class HiveErrorBee extends HTMLElement{
  connectedCallback(){
   if(this.shadowRoot)return;
   const shadow=this.attachShadow({mode:'open'});
-  shadow.innerHTML='<style>:host{display:block;width:min(370px,100%);margin:auto}button{display:block;width:100%;border:0;background:transparent;padding:0;cursor:grab;border-radius:12px;touch-action:none;color:inherit}button:active{cursor:grabbing}button:focus-visible{outline:2px solid #7360c3;outline-offset:3px}canvas{display:block;width:100%;height:auto;aspect-ratio:'+W+'/'+H+';opacity:0}button[data-ready=true] canvas{opacity:1;animation:fly-in 1.5s cubic-bezier(.24,.75,.25,1) both;will-change:transform}@keyframes fly-in{0%{transform:translate3d(-75vw,-36px,0) rotate(-9deg) scale(.72);opacity:0}20%{opacity:1}67%{transform:translate3d(14px,-9px,0) rotate(4deg) scale(1.02)}100%{transform:translate3d(0,0,0) rotate(0) scale(1);opacity:1}}@media(prefers-reduced-motion:reduce){button[data-ready=true] canvas{animation:none;will-change:auto}}small{display:block;text-align:center;font:500 12px/1.4 system-ui,sans-serif;color:#756b86;margin-top:0}.fallback{display:grid;min-height:180px;place-items:center;color:#756b86;font:500 13px system-ui}.reset{width:auto;cursor:pointer;font:500 12px system-ui;color:#6654b8;margin:4px auto 0;padding:5px 12px}</style><button type="button" aria-label="Interactive purple honeybee. Drag in any direction or use arrow keys to rotate 360 degrees."><canvas width="'+W+'" height="'+H+'" aria-hidden="true"></canvas></button><small>Drag in any direction to rotate · 360°</small><button type="button" class="reset" aria-label="Reset bee rotation">Reset view</button>';
+  shadow.innerHTML='<style>:host{display:block;width:min(370px,100%);margin:auto}button{display:block;width:100%;border:0;background:transparent;padding:0;cursor:grab;border-radius:12px;touch-action:none;color:inherit}button:active{cursor:grabbing}button:focus-visible{outline:2px solid #7360c3;outline-offset:3px}canvas{display:block;width:100%;height:auto;aspect-ratio:'+W+'/'+H+';opacity:0}button[data-ready=true] canvas{opacity:1;animation:fly-in 3.8s linear both;will-change:transform}@keyframes fly-in{0%{transform:translate3d(var(--fly-left),var(--fly-rise),0) rotateY(180deg) rotateZ(8deg) scale(.83)}16%{transform:translate3d(calc(var(--fly-left)*.65),calc(var(--fly-rise)*.35),0) rotateY(180deg) rotateZ(-7deg) scale(.92)}34%{transform:translate3d(calc(var(--fly-right)*.18),calc(var(--fly-rise)*1.5),0) rotateY(180deg) rotateZ(8deg) scale(1)}50%{transform:translate3d(var(--fly-right),var(--fly-rise),0) rotateY(180deg) rotateZ(-7deg) scale(.94);animation-timing-function:ease-in-out}64%{transform:translate3d(calc(var(--fly-right)*.92),var(--fly-dip),0) rotateY(0deg) rotateZ(-13deg) scale(.94)}80%{transform:translate3d(calc(var(--fly-right)*.42),calc(var(--fly-rise)*.25),0) rotateY(0deg) rotateZ(5deg) scale(.98);animation-timing-function:cubic-bezier(.22,.65,.32,1)}100%{transform:translate3d(0,0,0) rotateY(0deg) rotateZ(0deg) scale(1)}}@media(prefers-reduced-motion:reduce){button[data-ready=true] canvas{animation:none;will-change:auto}}small{display:block;text-align:center;font:500 12px/1.4 system-ui,sans-serif;color:#756b86;margin-top:0}.fallback{display:grid;min-height:180px;place-items:center;color:#756b86;font:500 13px system-ui}.reset{width:auto;cursor:pointer;font:500 12px system-ui;color:#6654b8;margin:4px auto 0;padding:5px 12px}</style><button type="button" aria-label="Interactive purple honeybee. Drag in any direction or use arrow keys to rotate 360 degrees."><canvas width="'+W+'" height="'+H+'" aria-hidden="true"></canvas></button><small>Drag in any direction to rotate · 360°</small><button type="button" class="reset" aria-label="Reset bee rotation">Reset view</button>';
   const button=shadow.querySelector('button'),reset=shadow.querySelector('.reset'),hint=shadow.querySelector('small');
   let canvas=button.querySelector('canvas'),viewer=null,sprite=null,flights=null,press=null,dragged=false,disposed=false,anchor=0,flapFrame=0,fallbackCleanup=()=>{};
   const controller=new AbortController();
+  // Measure the actual viewport and canvas before revealing it, so the bee
+  // crosses the visible screen, banks at the far edge, and returns to centre.
+  // The sprite is opaque throughout the flight: all motion is positional.
+  const showFlight=()=>{
+    if(disposed||button.dataset.ready==='true')return;
+    const rect=canvas.getBoundingClientRect(),vw=document.documentElement.clientWidth;
+    canvas.style.setProperty('--fly-left',(-rect.left-rect.width*.36)+'px');
+    canvas.style.setProperty('--fly-right',Math.max(0,vw-rect.right-18)+'px');
+    const rise=Math.min(82,Math.max(28,window.innerHeight*.10));
+    canvas.style.setProperty('--fly-rise',(-rise)+'px');
+    canvas.style.setProperty('--fly-dip',Math.min(45,rise*.63)+'px');
+    button.dataset.ready='true';
+  };
   const fallback=()=>{
-   if(disposed)return;viewer?.dispose();viewer=null;
+   if(disposed)return;viewer?.dispose();viewer=null;delete button.dataset.ready;
    // A WebGL canvas cannot acquire a 2D context, so swap it for a fresh one.
    const next=document.createElement('canvas');next.width=W;next.height=H;next.setAttribute('aria-hidden','true');canvas.replaceWith(next);canvas=next;
    const ctx=canvas.getContext('2d');sprite=new Image();sprite.decoding='async';
@@ -149,15 +162,15 @@ class HiveErrorBee extends HTMLElement{
    const obs=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;resume()});obs.observe(button);
    document.addEventListener('visibilitychange',resume);reduce.addEventListener('change',resume);
    fallbackCleanup=()=>{cancelAnimationFrame(flapFrame);obs.disconnect();document.removeEventListener('visibilitychange',resume);reduce.removeEventListener('change',resume);if(flights)flights.onload=flights.onerror=null};
-   sprite.onload=()=>{if(disposed)return;stillReady=true;draw();button.dataset.ready='true';button.dataset.mode='turntable';hint.textContent='Drag left or right to rotate · 360°'};
+   sprite.onload=()=>{if(disposed)return;stillReady=true;draw();showFlight();button.dataset.mode='turntable';hint.textContent='Drag left or right to rotate · 360°'};
    sprite.onerror=()=>{if(!disposed&&!flightReady)hint.textContent='Bee preview unavailable. You can still continue below.'};
-   flights.onload=()=>{if(disposed)return;if(flights.naturalWidth!==FW*COLS||flights.naturalHeight!==FH*12){sprite.src=beeSprite;return}flightReady=true;button.dataset.ready='true';button.dataset.mode='turntable';button.dataset.flight='true';hint.textContent='Drag left or right to rotate · 360°';resume()};
+   flights.onload=()=>{if(disposed)return;if(flights.naturalWidth!==FW*COLS||flights.naturalHeight!==FH*12){sprite.src=beeSprite;return}flightReady=true;showFlight();button.dataset.mode='turntable';button.dataset.flight='true';hint.textContent='Drag left or right to rotate · 360°';resume()};
    flights.onerror=()=>{if(!disposed)sprite.src=beeSprite};flights.src=flightSprite;
    return draw;
   };
   let drawFallback=null;
-  createViewer(canvas,controller.signal).then(v=>{if(disposed){v.dispose();return}viewer=v;button.dataset.ready='true';button.dataset.mode='mesh';button.dataset.flight='true';canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();drawFallback=fallback()},{once:true})}).catch(()=>{if(!disposed)drawFallback=fallback()});
-  button.addEventListener('pointerdown',e=>{if(!button.dataset.ready)return;press={x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,total:0};dragged=false;button.setPointerCapture(e.pointerId)});
+  createViewer(canvas,controller.signal).then(v=>{if(disposed){v.dispose();return}viewer=v;showFlight();button.dataset.mode='mesh';button.dataset.flight='true';canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();drawFallback=fallback()},{once:true})}).catch(()=>{if(!disposed)drawFallback=fallback()});
+  button.addEventListener('pointerdown',e=>{if(!button.dataset.ready)return;canvas.style.animation='none';press={x:e.clientX,y:e.clientY,px:e.clientX,py:e.clientY,total:0};dragged=false;button.setPointerCapture(e.pointerId)});
   button.addEventListener('pointermove',e=>{
     if(!press)return;const dx=e.clientX-press.px,dy=e.clientY-press.py;press.total+=Math.hypot(dx,dy);
     if(press.total>4)dragged=true;
