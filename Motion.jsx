@@ -1,6 +1,5 @@
 import React,{useEffect,useRef} from 'react';
 import {animate,motion,useReducedMotion,useScroll,useTransform} from 'framer-motion';
-import {Button} from './button.jsx';
 
 // Small WebGL scene: shaded, rotating hexagonal prisms. Canvas never intercepts controls.
 export function HiveScene({className=''}) {
@@ -55,9 +54,6 @@ export function HiveScene({className=''}) {
   return()=>{disposed=true;cancelAnimationFrame(frame);observer.disconnect();resize.disconnect();motion.removeEventListener('change',restart);document.removeEventListener('visibilitychange',restart);buffers.forEach(b=>gl.deleteBuffer(b));gl.deleteProgram(p);gl.deleteShader(v);gl.deleteShader(f)}
  },[]);
  return <motion.div className={'hive-scene '+className} style={{y:reduced?0:parallax}} aria-hidden="true"><div className="scene-fallback"><span/><span/><span/></div><canvas ref={ref}/></motion.div>
-}
-export function NotFound({home='login'}) {
- return <section className="not-found" aria-labelledby="nf-title"><div className="error-visual" aria-hidden="true"><div className="error-orbit"/><div className="error-number">404</div><div className="error-cube"><span/><span/><span/></div></div><p className="eyebrow">OFF THE HIVE</p><h1 id="nf-title">Page not found.</h1><p className="muted">This page has moved or does not exist. Let’s get you back to HiveVerse.</p><Button asChild className="primary-link"><a href={'#'+home}>Return to {home==='login'?'sign in':'dashboard'} →</a></Button></section>
 }
 // Staggered Motion reveals: one run per element per route, reversible on cleanup.
 export function useReveal(route,enabled=true) {
